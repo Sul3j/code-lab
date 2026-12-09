@@ -37,14 +37,20 @@ Każdy temat ma **materiały** (teoria + przykład do uruchomienia; pełne progr
 oraz zadania lub ćwiczenia sprawdzane automatycznie.
 
 **Część I – Podstawy C++:** 1. Podstawowe elementy języka · 2. Instrukcje warunkowe i wyboru · 3. Pętle ·
-4. Typ wyliczeniowy · 5. Zmienne wskaźnikowe · 6. Zmienne dynamiczne · 7. Tablice statyczne · 8. Tablice i wskaźniki ·
-9. Tablice dynamiczne i wektory · 10. Pętla foreach · 11. C-napisy · 12. Łańcuchy string · 13. Struktury · 14. Unie ·
-15. Funkcje · 16. Rekurencja · 17. Funkcje przeciążone · 18. Funkcje inline · 19. Funkcje matematyczne ·
-20. Funkcje znakowe · 21. Konwersja typu · 22. Funkcje we/wy
+4. Funkcje · 5. Funkcje przeciążone · 6. Funkcje inline · 7. Rekurencja · 8. Tablice statyczne · 9. Pętla foreach ·
+10. C-napisy · 11. Łańcuchy string · 12. Funkcje znakowe · 13. Funkcje matematyczne · 14. Konwersja typu ·
+15. Typ wyliczeniowy · 16. Struktury · 17. Unie · 18. Zmienne wskaźnikowe · 19. Tablice i wskaźniki ·
+20. Zmienne dynamiczne · 21. Tablice dynamiczne i wektory · 22. Funkcje we/wy
 
 **Część II – Programowanie obiektowe:** 23. Klasy i obiekty · 24. Konstruktory i destruktory ·
 25. Enkapsulacja · 26. Składowe statyczne · 27. Dziedziczenie · 28. Polimorfizm ·
 29. Klasy abstrakcyjne a interfejsy · 30. Kompozycja i agregacja · 31. Przeciążanie operatorów
+
+Kolejność tematów (we wszystkich językach) jest dopasowana do kursów na szybkie-kursiki.pl i ustawiona
+w `src/data/course.js` (mapa `ORDER`); id tematów (`k01`, `cs07`, `py16`…) się nie zmieniają.
+
+**Linki do tematu:** `https://code-lab.szybkie-kursiki.pl/#/<cpp|csharp|python>/<id tematu>[/<id zadania>]`
+otwiera wskazany temat (używają ich lekcje na szybkie-kursiki.pl, `main_app/tool_links.py`).
 
 Treść: `src/data/course-1.js`, `course-2.js`, `course-3.js` (część I), `course-oop-1.js`, `course-oop-2.js` (część II),
 `exercises.js` (dodatkowe ćwiczenia), układ kursu: `src/data/modules.js`.

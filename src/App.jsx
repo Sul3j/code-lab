@@ -50,6 +50,20 @@ function fileNameFor(view, lang) {
   return L.mainFile;
 }
 
+// Link z zewnątrz (np. z lekcji na szybkie-kursiki.pl): #/cpp/k15, #/csharp/cs07, #/python/py12 lub #/cpp/k15/<id zadania>
+function linkFromHash() {
+  const [lang, moduleId, taskId] = window.location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (!LANGS[lang]) return null;
+  const course = getCourse(lang);
+  if (taskId && course.findTask(taskId)) return { lang, view: { type: 'task', moduleId: course.findTask(taskId).module.id, taskId } };
+  if (moduleId && course.findModule(moduleId)) return { lang, view: { type: 'module', moduleId } };
+  return { lang, view: null };
+}
+
+function clearHash() {
+  if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+}
+
 function initialViews(saved) {
   const views = {};
   const src = saved.views && typeof saved.views === 'object' ? saved.views : { cpp: saved.view };
@@ -129,8 +143,12 @@ function Toast({ toast, onClose }) {
 
 export default function App() {
   const saved = useMemo(loadState, []);
-  const [lang, setLang] = useState(() => (LANGS[saved.lang] ? saved.lang : 'cpp'));
-  const [views, setViews] = useState(() => initialViews(saved));
+  const link = useMemo(linkFromHash, []);
+  const [lang, setLang] = useState(() => link?.lang || (LANGS[saved.lang] ? saved.lang : 'cpp'));
+  const [views, setViews] = useState(() => {
+    const v = initialViews(saved);
+    return link?.view ? { ...v, [link.lang]: link.view } : v;
+  });
   const view = views[lang];
   const setView = useCallback((v) => setViews((p) => ({ ...p, [lang]: v })), [lang]);
   const course = getCourse(lang);
@@ -163,6 +181,21 @@ export default function App() {
   const code = codes[key] ?? defaultCodeFor(view, lang);
 
   const setCode = useCallback((c) => setCodes((p) => ({ ...p, [key]: c })), [key]);
+
+  // linki z lekcji: obsłuż adres przy starcie i przy zmianie hasha, potem usuń go z paska adresu
+  useEffect(() => {
+    clearHash();
+    const onHash = () => {
+      const l = linkFromHash();
+      if (!l) return;
+      setLang(l.lang);
+      if (l.view) setViews((p) => ({ ...p, [l.lang]: l.view }));
+      setLessonOpen(true);
+      clearHash();
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   useEffect(() => {
     saveState({ lang, views, codes, done, fontSize, termHeight });
