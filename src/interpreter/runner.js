@@ -8,9 +8,13 @@
 // Języki: C++ i C# – własne interpretery w krótko żyjącym workerze (worker.js),
 // Python – Pyodide w długowiecznym workerze (public/pyworker.js).
 //
+// Oba workery działają w piaskownicy (sandbox.js), bez dostępu do tej strony i do konta ucznia.
+//
 // Miejsce na podpięcie zewnętrznej piaskownicy (np. kompilatora na serwerze):
 // wystarczy zaimplementować funkcję o tym samym interfejsie co executeOnce().
 import { translatePyError } from './python/errors.js';
+import { SandboxWorker } from './sandbox.js';
+import workerUrl from './worker.js?worker&url';
 
 // ---------- Python (Pyodide) ----------
 class PyEngine {
@@ -30,7 +34,7 @@ class PyEngine {
   ensure() {
     if (this.worker) return this.ready;
     const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
-    this.worker = new Worker(`${base}pyworker.js`);
+    this.worker = new SandboxWorker(`${base}pyworker.js`);
     this.isReady = false;
     this.emit('loading');
     this.ready = new Promise((resolve) => {
@@ -107,7 +111,10 @@ function executeOnce(job, onChunk) {
 }
 
 function executeInWorker({ lang, code, inputs, interactive, seed, timeLimit }, onChunk) {
-  const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  // Serwer deweloperski nie skleja workera w jeden plik, więc tylko tam działa on bez piaskownicy (lokalnie nie ma kont).
+  const worker = import.meta.env.DEV
+    ? new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+    : new SandboxWorker(workerUrl);
   let settled = false;
   let resolveFn;
   const promise = new Promise((resolve) => {
@@ -230,27 +237,4 @@ export async function runWithInput(code, inputText, timeLimit = 4000, lang = 'cp
     return { ...result, status: 'error', error: { kind: 'limit', line: null, message: 'przekroczono limit czasu' } };
   }
   return result;
-}
-
-// Porównanie wyjścia programu z oczekiwanym wynikiem.
-// Zasada: każda oczekiwana linia musi pojawić się (w kolejności) na końcu którejś
-// linii wyjścia – dzięki temu komunikaty typu "Podaj liczbę: " nie psują testu.
-export function checkOutput(output, expected) {
-  const norm = (s) => s.replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l.length);
-  const outLines = norm(output);
-  const expLines = norm(expected);
-  let k = 0;
-  for (const exp of expLines) {
-    let found = false;
-    while (k < outLines.length) {
-      const line = outLines[k++];
-      if (line === exp) { found = true; break; }
-      if (line.endsWith(exp)) {
-        const before = line[line.length - exp.length - 1];
-        if (!/[\p{L}\p{N}.,-]/u.test(before) || !/^[\p{L}\p{N}]/u.test(exp)) { found = true; break; }
-      }
-    }
-    if (!found) return false;
-  }
-  return true;
 }

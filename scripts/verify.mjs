@@ -3,7 +3,7 @@
 // 2) każdy przykład i starter uruchamia się bez błędu kompilacji
 // 3) każde rozwiązanie przechodzi wszystkie testy i wymagania (checks)
 import { runProgram } from '../src/interpreter/interpreter.js';
-import { checkOutput } from '../src/interpreter/runner.js';
+import { checkOutput } from '../src/interpreter/check.js';
 import { MODULES } from '../src/data/modules.js';
 import { DEFAULT_TEMPLATE } from '../src/data/template.js';
 import { CHEATSHEET } from '../src/data/cheatsheet.js';

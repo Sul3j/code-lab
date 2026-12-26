@@ -8,8 +8,11 @@ import LessonPanel from './components/LessonPanel.jsx';
 import CodeEditor from './components/CodeEditor.jsx';
 import Terminal from './components/Terminal.jsx';
 import CheatSheet from './components/CheatSheet.jsx';
+import AccountButton from './components/AccountButton.jsx';
+import { account, maxScore, useAccount } from './konto/index.js';
 import { getCourse } from './data/course.js';
-import { Runner, runWithInput, checkOutput, pyEngine } from './interpreter/runner.js';
+import { Runner, runWithInput, pyEngine } from './interpreter/runner.js';
+import { checkOutput } from './interpreter/check.js';
 import { loadState, saveState } from './lib/storage.js';
 import { LANGS, LANG_ORDER, langOf } from './lib/lang.js';
 import { LangContext } from './lib/lang-context.js';
@@ -141,8 +144,23 @@ function Toast({ toast, onClose }) {
   );
 }
 
+// Stan z przeglądarki. Po zalogowaniu dochodzi to, co uczeń miał w edytorze, zanim kliknął „Zaloguj się”.
+function initialState(scope) {
+  const saved = loadState(scope);
+  const carried = scope ? account.takeCarry() : null;
+  if (!LANGS[carried?.lang]) return saved;
+  return {
+    ...saved,
+    lang: carried.lang,
+    views: { ...saved.views, [carried.lang]: carried.view },
+    codes: { ...saved.codes, ...(typeof carried.code === 'string' && { [docKey(carried.view, carried.lang)]: carried.code }) },
+  };
+}
+
 export default function App() {
-  const saved = useMemo(loadState, []);
+  const { login, tasks } = useAccount();
+  const [scope] = useState(() => account.scope); // zmiana konta montuje App od nowa (main.jsx)
+  const [saved] = useState(() => initialState(scope));
   const link = useMemo(linkFromHash, []);
   const [lang, setLang] = useState(() => link?.lang || (LANGS[saved.lang] ? saved.lang : 'cpp'));
   const [views, setViews] = useState(() => {
@@ -156,7 +174,12 @@ export default function App() {
   const { ALL_TASKS, findTask, findModule } = course;
   const [pyStatus, setPyStatus] = useState('idle');
   const [codes, setCodes] = useState(() => saved.codes || {});
-  const [done, setDone] = useState(() => saved.done || {});
+  const [guestDone, setDone] = useState(() => saved.done || {});
+  // Zalogowany uczeń widzi zadania zaliczone na swoim koncie, gość te z przeglądarki
+  const done = useMemo(
+    () => (login ? Object.fromEntries(Object.entries(tasks).filter(([, t]) => t.status === 'completed').map(([id]) => [id, true])) : guestDone),
+    [login, tasks, guestDone],
+  );
   const [fontSize, setFontSize] = useState(() => saved.fontSize || 14);
   const [sidebarOpen, setSidebarOpen] = useState(() => (typeof window === 'undefined' ? true : window.innerWidth >= 1024));
   const [lessonOpen, setLessonOpen] = useState(true);
@@ -198,8 +221,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    saveState({ lang, views, codes, done, fontSize, termHeight });
-  }, [lang, views, codes, done, fontSize, termHeight]);
+    saveState(scope, { lang, views, codes, done: guestDone, fontSize, termHeight });
+  }, [scope, lang, views, codes, guestDone, fontSize, termHeight]);
+
+  // zmiana konta w trakcie sprawdzania: wynik nie może trafić na konto następnej osoby
+  useEffect(() => () => { checkToken.current++; runnerRef.current.stop(); }, []);
 
   useEffect(() => pyEngine.onStatus(setPyStatus), []);
   // Python: pobierz interpreter w tle od razu po wybraniu języka
@@ -276,8 +302,13 @@ export default function App() {
     }
     const allOk = results.every((r) => r.ok) && checks.every((c) => c.ok);
     setTests({ running: false, results, checks, allOk });
+    // błąd samego interpretera (np. brak internetu) to nie jest podejście do zadania
+    if (!results.some((r) => r.error?.kind === 'internal')) {
+      const score = [...results, ...checks].filter((r) => r.ok).length;
+      account.report({ task: task.id, status: allOk ? 'completed' : 'attempted', score, maxScore: maxScore(task) });
+    }
     if (allOk) {
-      setDone((d) => ({ ...d, [task.id]: true }));
+      if (!account.state.login) setDone((d) => ({ ...d, [task.id]: true }));
       setToast({ icon: 'trophy', title: 'Zadanie zaliczone!', text: `„${task.title}” – wszystkie testy przeszły.`, duration: 4000 });
     }
   }, [taskCtx, code, lang]);
@@ -320,9 +351,9 @@ export default function App() {
   };
 
   const resetProgress = () => setDialog({
-    title: `Wyczyścić postęp w kursie ${L.label}?`,
-    message: `Usunięte zostaną zaliczenia zadań oraz cały zapisany kod w kursie ${L.label}. Postęp w pozostałych językach zostanie zachowany.`,
-    confirmLabel: 'Wyczyść postęp',
+    title: login ? `Usunąć kod z kursu ${L.label}?` : `Wyczyścić postęp w kursie ${L.label}?`,
+    message: login ? `Usunięty zostanie kod kursu ${L.label} zapisany w tej przeglądarce. Zaliczone zadania zostaną na Twoim koncie.` : `Usunięte zostaną zaliczenia zadań oraz cały zapisany kod w kursie ${L.label}. Postęp w pozostałych językach zostanie zachowany.`,
+    confirmLabel: login ? 'Usuń kod' : 'Wyczyść postęp',
     danger: true,
     onConfirm: () => {
       const ids = new Set(ALL_TASKS.map((t) => t.id));
@@ -364,7 +395,7 @@ export default function App() {
     <LangContext.Provider value={lang}>
     <div className="flex h-full flex-col bg-vsc-bg text-gray-200">
       {/* ─── Nagłówek ─── */}
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-[#2b2b2b] bg-[#1f1f1f] px-3">
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 border-b border-[#2b2b2b] bg-[#1f1f1f] px-3 pt-1.5 min-[1400px]:flex-nowrap min-[1400px]:pt-0">
         <button onClick={() => setSidebarOpen((o) => !o)} className="rounded-md p-1.5 text-gray-400 hover:bg-[#2d2d30] hover:text-white" title={sidebarOpen ? 'Ukryj panel modułów' : 'Pokaż panel modułów'}>
           {sidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
         </button>
@@ -383,7 +414,7 @@ export default function App() {
           </div>
           <span className="text-[12px] tabular-nums text-gray-300">{doneCount}/{ALL_TASKS.length} zadań</span>
           {doneCount > 0 && (
-            <button onClick={resetProgress} className="text-[11px] text-gray-600 hover:text-red-400" title="Wyczyść postęp">wyczyść</button>
+            <button onClick={resetProgress} className="text-[11px] text-gray-600 hover:text-red-400" title={login ? 'Usuń zapisany kod' : 'Wyczyść postęp'}>{login ? 'usuń kod' : 'wyczyść'}</button>
           )}
         </div>
         <div className="ml-auto flex items-center gap-1 md:ml-0">
@@ -391,14 +422,15 @@ export default function App() {
             <BookMarked size={15} /> <span className="hidden sm:inline">Ściąga</span>
           </button>
         </div>
+        <AccountButton getWork={() => ({ lang, view, code: codes[key] })} />
       </header>
 
       <div className="relative flex min-h-0 flex-1">
         {/* ─── Panel boczny ─── */}
         {sidebarOpen && (
           <>
-            <div className="fixed inset-0 top-12 z-30 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
-            <aside className="fixed bottom-0 left-0 top-12 z-40 w-72 shrink-0 border-r border-[#2b2b2b] lg:static lg:z-auto">
+            <div className="absolute inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
+            <aside className="absolute inset-y-0 left-0 z-40 w-72 shrink-0 border-r border-[#2b2b2b] lg:static lg:z-auto">
               <Sidebar key={lang} view={view} onSelect={select} done={done} onOpenCheatsheet={() => setCheatOpen(true)} />
             </aside>
           </>
@@ -510,7 +542,7 @@ export default function App() {
           {view.type === 'sandbox' ? 'Piaskownica' : view.type === 'module'
             ? `Temat ${findModule(view.moduleId)?.number}: ${findModule(view.moduleId)?.title}` : `Temat ${taskCtx?.module.number} · ${taskCtx?.task.title}`}
         </span>
-        <span className="flex items-center gap-1"><Info size={11} /> kod zapisywany automatycznie</span>
+        <span className="flex items-center gap-1"><Info size={11} /> {login ? 'zaliczenia na koncie, kod tylko w tej przeglądarce (do wylogowania)' : 'kod zapisywany automatycznie'}</span>
         <span className="ml-auto">Ln {cursor.line}, Col {cursor.col}</span>
         <span className="hidden sm:inline">Spacje: 4</span>
         <span className="hidden sm:inline">UTF-8</span>
